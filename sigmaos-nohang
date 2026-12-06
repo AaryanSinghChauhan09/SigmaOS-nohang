@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# sigmaos-nohang — nohang OOM-prevention daemon control for SigmaOS.
+# Status, config inspection, and service control for nohang(8),
+# which kills memory hogs before the OOM killer fires.
+# Inspired by nohang(8), systemd-oomd, and earlyoom.
+#
+# Commands:
+#   sigmaos-nohang status          Daemon state + PSI + memory pressure
+#   sigmaos-nohang config          Show nohang config
+#   sigmaos-nohang logs [-n N]     Journal logs (default -n 50)
+#   sigmaos-nohang start|stop|restart  Control nohang.service
+#   sigmaos-nohang test            Dry-run: show what would be killed
+#   -h, --help                     Show this help
+#
+# Exit code: 0 ok, 1 usage, 2 nohang missing.
+
+set -u
+PROG="sigmaos-nohang"
+SUDO="${SIGMAOS_SUDO:-sudo}"
+SYSTEMCTL="${SIGMAOS_SYSTEMCTL:-systemctl}"
+JCTL="${SIGMAOS_JCTL:-journalctl}"
+NOHANG="${SIGMAOS_NOHANG:-nohang}"
+CONF="${SIGMAOS_NOHANG_CONF:-/etc/nohang/nohang.conf}"
+
+usage() {
+    cat <<EOF
+Usage: $PROG <command> [args]
+
+  status          Daemon + memory pressure + PSI
+  config          Show nohang config
+  logs [-n N]     Journal logs
+  start|stop|restart   Control nohang.service
+  test            nohang --dry-run equivalent
+  -h, --help      Show this help
+EOF
+}
+
+have_nohang() {
+    command -v "$NOHANG" >/dev/null 2>&1 || [[ -f "$CONF" ]] || {
+        echo "$PROG: nohang not installed (AUR: nohang-git)" >&2; return 2; }
+}
+
+cmd_status() {
+    have_nohang || return 2
+    echo "Service: $($SYSTEMCTL is-active nohang.service 2>/dev/null || echo unknown)"
+    echo "Enabled: $($SYSTEMCTL is-enabled nohang.service 2>/dev/null || echo unknown)"
+    pgrep -x nohang >/dev/null && echo "Process: running" || echo "Process: not running"
+    echo
+    echo "== Memory pressure =="
+    if [[ -r /proc/pressure/memory ]]; then
+        cat /proc/pressure/memory | head -2
+    fi
+    free -m 2>/dev/null | awk 'NR==2{printf "Mem: %s/%s MiB used\n",$3,$2}'
+    echo
+    echo "== Top memory consumers =="
+    ps -eo pid,rss,comm --sort=-rss 2>/dev/null | head -6 | awk 'NR>1{printf "  %-8s %6.0f MiB  %s\n",$1,$2/1024,$3}'
+}
+
+cmd_config() {
+    have_nohang || return 2
+    [[ -f "$CONF" ]] && cat "$CONF" || echo "$PROG: no config at $CONF"
+}
+
+cmd_logs() {
+    have_nohang || return 2
+    local n="${1:--n 50}"
+    "$JCTL" -u nohang.service $n --no-pager 2>/dev/null | tail -50
+}
+
+cmd_ctl() {
+    have_nohang || return 2
+    $SUDO "$SYSTEMCTL" "$1" nohang.service && echo "nohang $1 ok"
+}
+
+cmd_test() {
+    have_nohang || return 2
+    command -v "$NOHANG" >/dev/null && "$NOHANG" --dry-run 2>&1 | head -20 || \
+        echo "$PROG: nohang binary not found (config only)"
+}
+
+case "${1:-status}" in
+    status)   cmd_status ;;
+    config)   cmd_config ;;
+    logs)     shift; cmd_logs "$@" ;;
+    start|stop|restart) cmd_ctl "$1" ;;
+    test)     cmd_test ;;
+    -h|--help|help) usage; exit 0 ;;
+    "")       cmd_status ;;
+    *) echo "$PROG: unknown command: $1" >&2; usage >&2; exit 1 ;;
+esac
