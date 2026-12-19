@@ -1,6 +1,6 @@
 ---
 name: sigmaos-nohang-maintenance
-description: Maintain SigmaOS-nohang (sigmaos): nohang OOM-prevention daemon — status/config/logs/control.
+description: "Maintain SigmaOS-nohang (sigmaos): nohang OOM-prevention daemon — status/config/logs/control."
 ---
 
 # SigmaOS-nohang Maintenance & Parity Skill
