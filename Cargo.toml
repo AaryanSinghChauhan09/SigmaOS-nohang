@@ -3,7 +3,7 @@ name = "sigmaos-nohang"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS component: SigmaOS-nohang"
+description = "nohang OOM-prevention daemon â status/config/logs/control."
 [[bin]]
 name = "sigmaos-nohang"
 path = "src/main.rs"
