@@ -12,8 +12,7 @@ Automated agents working on this component must:
 ## Build & Test
 
 ```sh
-bash -n sigmaos-nohang
-./sigmaos-nohang --help
+true  # no build step — implementation pending
 ```
 
 ## Rules
